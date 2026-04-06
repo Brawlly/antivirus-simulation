@@ -1,0 +1,792 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8"/>
+<meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+<title>Antivirus Simulation</title>
+<link href="https://fonts.googleapis.com/css2?family=Share+Tech+Mono&family=Orbitron:wght@400;700;900&display=swap" rel="stylesheet"/>
+<style>
+:root {
+  --bg: #080c10;
+  --panel: #0d1117;
+  --border: #1a2a1a;
+  --green: #00ff41;
+  --green-dim: #00aa28;
+  --green-glow: rgba(0,255,65,0.12);
+  --red: #ff3030;
+  --red-dim: #aa1010;
+  --red-glow: rgba(255,48,48,0.12);
+  --yellow: #ffcc00;
+  --text: #c8ffc8;
+  --text-dim: #5a8a5a;
+  --mono: 'Share Tech Mono', monospace;
+  --head: 'Orbitron', sans-serif;
+}
+* { box-sizing: border-box; margin: 0; padding: 0; }
+body {
+  background: var(--bg);
+  color: var(--text);
+  font-family: var(--mono);
+  min-height: 100vh;
+}
+body::before {
+  content: '';
+  position: fixed; inset: 0;
+  background: repeating-linear-gradient(0deg, transparent, transparent 2px, rgba(0,255,65,0.013) 2px, rgba(0,255,65,0.013) 4px);
+  pointer-events: none; z-index: 0;
+}
+
+/* LAYOUT */
+.layout { display: flex; min-height: 100vh; position: relative; z-index: 1; }
+
+/* SIDEBAR */
+.sidebar {
+  width: 220px; flex-shrink: 0;
+  background: #060a0e;
+  border-right: 1px solid var(--border);
+  display: flex; flex-direction: column;
+  padding: 20px 0;
+  position: sticky; top: 0; height: 100vh;
+}
+.logo {
+  padding: 0 18px 20px;
+  border-bottom: 1px solid var(--border);
+  margin-bottom: 16px;
+}
+.logo-badge {
+  font-size: 9px; letter-spacing: 2px;
+  color: var(--green-dim); margin-bottom: 6px;
+}
+.logo h1 {
+  font-family: var(--head);
+  font-size: 13px; font-weight: 900;
+  color: var(--green);
+  text-shadow: 0 0 14px var(--green);
+  line-height: 1.4;
+}
+.nav-item {
+  padding: 10px 18px;
+  cursor: pointer;
+  font-size: 11px; letter-spacing: 1px;
+  color: var(--text-dim);
+  border-left: 2px solid transparent;
+  transition: all 0.2s;
+  display: flex; align-items: center; gap: 8px;
+}
+.nav-item:hover { color: var(--text); background: var(--green-glow); }
+.nav-item.active { color: var(--green); border-left-color: var(--green); background: var(--green-glow); }
+.nav-icon { font-size: 14px; }
+
+.sidebar-footer {
+  margin-top: auto;
+  padding: 14px 18px;
+  border-top: 1px solid var(--border);
+  font-size: 9px; color: var(--text-dim);
+  letter-spacing: 1px;
+  line-height: 1.6;
+}
+.status-dot {
+  display: inline-block; width: 7px; height: 7px;
+  border-radius: 50%; background: var(--green);
+  box-shadow: 0 0 6px var(--green);
+  margin-right: 5px; animation: pulse 2s infinite;
+}
+@keyframes pulse { 0%,100%{opacity:1} 50%{opacity:0.4} }
+
+/* MAIN */
+.main { flex: 1; padding: 28px; overflow-y: auto; }
+
+/* PAGE */
+.page { display: none; }
+.page.active { display: block; }
+
+/* PAGE HEADER */
+.page-header { margin-bottom: 22px; }
+.page-header h2 {
+  font-family: var(--head); font-size: 16px; font-weight: 700;
+  color: var(--green); letter-spacing: 2px;
+  text-shadow: 0 0 12px rgba(0,255,65,0.4);
+  margin-bottom: 4px;
+}
+.page-header p { font-size: 11px; color: var(--text-dim); letter-spacing: 0.5px; }
+
+/* PANEL */
+.panel {
+  background: var(--panel);
+  border: 1px solid var(--border);
+  border-radius: 4px;
+  padding: 18px;
+  margin-bottom: 16px;
+  position: relative;
+}
+.panel::before {
+  content: ''; position: absolute;
+  top: 0; left: 0; right: 0; height: 1px;
+  background: linear-gradient(90deg, transparent, var(--green-dim), transparent);
+}
+.panel-title {
+  font-family: var(--head); font-size: 9px;
+  letter-spacing: 3px; color: var(--green-dim);
+  margin-bottom: 14px; text-transform: uppercase;
+}
+
+/* TABLE */
+.data-table { width: 100%; border-collapse: collapse; font-size: 11px; }
+.data-table th {
+  color: var(--text-dim); text-align: left;
+  padding: 7px 10px; border-bottom: 1px solid var(--border);
+  font-weight: normal; letter-spacing: 1px; font-size: 10px;
+}
+.data-table td {
+  padding: 8px 10px; border-bottom: 1px solid rgba(26,42,26,0.4);
+}
+.data-table tr:hover td { background: rgba(0,255,65,0.03); }
+.hash-cell { color: var(--green-dim); font-size: 10px; }
+.threat-name { color: var(--red); }
+
+/* INPUTS */
+.input-row { display: flex; gap: 8px; margin-top: 12px; flex-wrap: wrap; }
+.inp {
+  background: rgba(0,0,0,0.5);
+  border: 1px solid var(--border);
+  color: var(--text);
+  font-family: var(--mono); font-size: 11px;
+  padding: 9px 12px; outline: none;
+  border-radius: 2px; flex: 1; min-width: 140px;
+  transition: border-color 0.2s;
+}
+.inp:focus { border-color: var(--green-dim); }
+.inp::placeholder { color: var(--text-dim); }
+
+/* BUTTONS */
+.btn {
+  font-family: var(--head); font-size: 9px;
+  letter-spacing: 2px; padding: 9px 16px;
+  border: 1px solid; cursor: pointer;
+  border-radius: 2px; transition: all 0.2s;
+  text-transform: uppercase; white-space: nowrap;
+}
+.btn-green { background: transparent; border-color: var(--green-dim); color: var(--green); }
+.btn-green:hover { background: var(--green-glow); box-shadow: 0 0 10px rgba(0,255,65,0.2); }
+.btn-red { background: transparent; border-color: var(--red-dim); color: var(--red); }
+.btn-red:hover { background: var(--red-glow); }
+.btn-yellow { background: transparent; border-color: #887700; color: var(--yellow); }
+.btn-yellow:hover { background: rgba(255,204,0,0.08); }
+.btn:disabled { opacity: 0.35; cursor: not-allowed; }
+
+/* SCAN TABS */
+.tab-bar { display: flex; gap: 0; margin-bottom: 16px; border-bottom: 1px solid var(--border); }
+.tab {
+  padding: 9px 18px; font-size: 10px; letter-spacing: 1px;
+  color: var(--text-dim); cursor: pointer;
+  border-bottom: 2px solid transparent;
+  transition: all 0.2s; font-family: var(--head);
+}
+.tab:hover { color: var(--text); }
+.tab.active { color: var(--green); border-bottom-color: var(--green); }
+
+/* DROP ZONE */
+.drop-zone {
+  border: 1px dashed var(--border); border-radius: 4px;
+  padding: 30px; text-align: center; cursor: pointer;
+  transition: all 0.2s; margin-bottom: 12px;
+}
+.drop-zone:hover, .drop-zone.over {
+  border-color: var(--green-dim); background: var(--green-glow);
+}
+.drop-icon { font-size: 30px; margin-bottom: 8px; }
+.drop-label { font-size: 11px; color: var(--text-dim); }
+.drop-label span { color: var(--green); }
+
+/* FOLDER INPUT */
+.folder-row { display: flex; gap: 8px; margin-bottom: 12px; }
+
+/* PROGRESS */
+.progress-wrap {
+  background: rgba(0,0,0,0.5); border: 1px solid var(--border);
+  border-radius: 2px; height: 6px; margin: 10px 0; overflow: hidden;
+}
+.progress-bar {
+  height: 100%; width: 0%;
+  background: linear-gradient(90deg, var(--green-dim), var(--green));
+  transition: width 0.3s; box-shadow: 0 0 8px var(--green);
+}
+
+/* TERMINAL */
+.terminal {
+  background: #000; border: 1px solid var(--border);
+  border-radius: 2px; padding: 14px;
+  font-size: 11px; min-height: 160px; max-height: 260px;
+  overflow-y: auto; line-height: 1.9;
+}
+.terminal:empty::before { content: '> Awaiting scan...'; color: var(--text-dim); }
+.log-ok { color: var(--green); }
+.log-threat { color: var(--red); }
+.log-warn { color: var(--yellow); }
+.log-info { color: var(--text-dim); }
+.log-dim { color: #2a4a2a; }
+
+/* STATS GRID */
+.stats-grid { display: grid; grid-template-columns: repeat(4,1fr); gap: 10px; margin-bottom: 16px; }
+.stat-box {
+  background: rgba(0,0,0,0.4); border: 1px solid var(--border);
+  border-radius: 4px; padding: 16px 10px; text-align: center;
+}
+.stat-num { font-family: var(--head); font-size: 26px; font-weight: 700; }
+.stat-label { font-size: 9px; color: var(--text-dim); letter-spacing: 1px; margin-top: 4px; }
+.s-blue .stat-num { color: #4af; }
+.s-green .stat-num { color: var(--green); text-shadow: 0 0 10px var(--green); }
+.s-red .stat-num { color: var(--red); text-shadow: 0 0 10px var(--red); }
+.s-yellow .stat-num { color: var(--yellow); }
+
+/* BADGE */
+.badge {
+  display: inline-block; padding: 2px 8px;
+  font-size: 9px; letter-spacing: 1px;
+  border-radius: 2px; text-transform: uppercase;
+}
+.b-threat { background: var(--red-glow); border: 1px solid var(--red-dim); color: var(--red); }
+.b-clean  { background: var(--green-glow); border: 1px solid var(--green-dim); color: var(--green); }
+
+/* ALERT */
+.alert { padding: 10px 14px; border-radius: 3px; font-size: 11px; margin-bottom: 14px; }
+.alert-ok { background: var(--green-glow); border: 1px solid var(--green-dim); color: var(--green); }
+.alert-bad { background: var(--red-glow); border: 1px solid var(--red-dim); color: var(--red); }
+
+/* QUARANTINE LIST */
+.q-list { list-style: none; }
+.q-list li {
+  display: flex; justify-content: space-between; align-items: center;
+  padding: 9px 10px; border-bottom: 1px solid rgba(26,42,26,0.4);
+  font-size: 11px;
+}
+.q-list li:last-child { border-bottom: none; }
+.q-name { color: var(--red); }
+.q-sub { color: var(--text-dim); font-size: 10px; }
+
+/* HISTORY */
+.history-item {
+  padding: 12px; border: 1px solid var(--border);
+  border-radius: 3px; margin-bottom: 10px;
+  cursor: pointer; transition: background 0.2s;
+}
+.history-item:hover { background: var(--green-glow); }
+.h-meta { display: flex; justify-content: space-between; font-size: 11px; margin-bottom: 6px; }
+.h-path { color: var(--text-dim); font-size: 10px; }
+.h-threats-count { color: var(--red); }
+
+/* HIDDEN */
+.hidden { display: none; }
+
+/* SCROLLBAR */
+::-webkit-scrollbar { width: 4px; }
+::-webkit-scrollbar-thumb { background: var(--border); border-radius: 2px; }
+</style>
+</head>
+<body>
+<div class="layout">
+
+  <!-- SIDEBAR -->
+  <nav class="sidebar">
+    <div class="logo">
+      <div class="logo-badge">◉ EDUCATIONAL USE ONLY</div>
+      <h1>ANTIVIRUS<br>SIMULATION</h1>
+    </div>
+    <div class="nav-item active" onclick="showPage('scan')">
+      <span class="nav-icon">🔍</span> Scanner
+    </div>
+    <div class="nav-item" onclick="showPage('signatures')">
+      <span class="nav-icon">🗄</span> Signatures
+    </div>
+    <div class="nav-item" onclick="showPage('quarantine')">
+      <span class="nav-icon">🔒</span> Quarantine
+    </div>
+    <div class="nav-item" onclick="showPage('history')">
+      <span class="nav-icon">📋</span> Scan History
+    </div>
+    <div class="sidebar-footer">
+      <span class="status-dot"></span>SERVER RUNNING<br>
+      localhost:5000<br><br>
+      Signature-Based AV<br>
+      Hash Comparison Engine
+    </div>
+  </nav>
+
+  <!-- MAIN -->
+  <main class="main">
+
+    <!-- ── SCANNER PAGE ── -->
+    <div class="page active" id="page-scan">
+      <div class="page-header">
+        <h2>FILE SCANNER</h2>
+        <p>Scan files or folders — hashes compared against signature database in real time</p>
+      </div>
+
+      <div class="panel">
+        <div class="tab-bar">
+          <div class="tab active" onclick="switchTab('upload')">📁 Upload Files</div>
+          <div class="tab" onclick="switchTab('folder')">🗂 Scan Folder Path</div>
+        </div>
+
+        <!-- Upload Tab -->
+        <div id="tab-upload">
+          <div class="drop-zone" id="dropZone"
+            onclick="document.getElementById('fileInput').click()"
+            ondragover="ev(event,'over')" ondragleave="ev(event,'leave')" ondrop="ev(event,'drop')">
+            <div class="drop-icon">📂</div>
+            <div class="drop-label">Drag & drop files here or <span>click to browse</span></div>
+          </div>
+          <input type="file" id="fileInput" multiple style="display:none" onchange="addFiles(event)"/>
+          <div id="fileList"></div>
+        </div>
+
+        <!-- Folder Tab -->
+        <div id="tab-folder" class="hidden">
+          <div class="folder-row">
+            <input class="inp" id="folderPath" placeholder='e.g. C:\Users\Lenovo\Desktop\test_folder'/>
+            <button class="btn btn-green" onclick="scanFolder()">▶ Scan Folder</button>
+          </div>
+          <p style="font-size:10px;color:var(--text-dim)">⚠ Folder must exist on this machine. Threats can be quarantined (files physically moved).</p>
+        </div>
+
+        <div class="progress-wrap hidden" id="progressWrap">
+          <div class="progress-bar" id="progressBar"></div>
+        </div>
+        <div style="display:flex;gap:8px;margin-top:12px;flex-wrap:wrap" id="uploadActions">
+          <button class="btn btn-green" id="scanBtn" onclick="scanUploadedFiles()" disabled>▶ Run Scan</button>
+          <button class="btn btn-red hidden" id="clearBtn" onclick="clearAll()">✕ Clear</button>
+        </div>
+      </div>
+
+      <!-- Terminal -->
+      <div class="panel">
+        <div class="panel-title">▸ Scan Log</div>
+        <div class="terminal" id="terminal"></div>
+      </div>
+
+      <!-- Results -->
+      <div id="resultsSection" class="hidden">
+        <div class="panel">
+          <div class="panel-title">▸ Summary</div>
+          <div id="alertBanner" class="alert"></div>
+          <div class="stats-grid">
+            <div class="stat-box s-blue"><div class="stat-num" id="sTotal">0</div><div class="stat-label">SCANNED</div></div>
+            <div class="stat-box s-green"><div class="stat-num" id="sClean">0</div><div class="stat-label">CLEAN</div></div>
+            <div class="stat-box s-red"><div class="stat-num" id="sThreats">0</div><div class="stat-label">THREATS</div></div>
+            <div class="stat-box s-yellow"><div class="stat-num" id="sQuarantined">0</div><div class="stat-label">QUARANTINED</div></div>
+          </div>
+        </div>
+
+        <div class="panel">
+          <div class="panel-title">▸ File Results</div>
+          <table class="data-table">
+            <thead><tr><th>FILENAME</th><th>MD5 HASH</th><th>STATUS</th><th>THREAT NAME</th></tr></thead>
+            <tbody id="resultsBody"></tbody>
+          </table>
+        </div>
+
+        <div class="panel hidden" id="qPanel">
+          <div class="panel-title">▸ Detected Threats — Quarantine</div>
+          <ul class="q-list" id="threatList"></ul>
+          <div style="display:flex;gap:8px;margin-top:14px;flex-wrap:wrap">
+            <button class="btn btn-yellow" onclick="quarantineAll()">🔒 Quarantine All</button>
+            <button class="btn btn-green" onclick="exportReport()">⬇ Export JSON Report</button>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- ── SIGNATURES PAGE ── -->
+    <div class="page" id="page-signatures">
+      <div class="page-header">
+        <h2>SIGNATURE DATABASE</h2>
+        <p>MD5 hashes of known malware — add or remove entries</p>
+      </div>
+      <div class="panel">
+        <div class="panel-title">▸ Loaded Signatures</div>
+        <table class="data-table">
+          <thead><tr><th>MD5 HASH</th><th>THREAT NAME</th><th></th></tr></thead>
+          <tbody id="sigBody"></tbody>
+        </table>
+        <div class="input-row">
+          <input class="inp" id="newHash" placeholder="MD5 hash (32 hex characters)"/>
+          <input class="inp" id="newName" placeholder="Threat name (e.g. Trojan.GenA)"/>
+          <button class="btn btn-green" onclick="addSig()">+ Add</button>
+        </div>
+        <p style="font-size:10px;color:var(--text-dim);margin-top:10px">
+          💡 To get a file's MD5 on Windows: open CMD → <code style="color:var(--green)">certutil -hashfile "filepath" MD5</code>
+        </p>
+      </div>
+    </div>
+
+    <!-- ── QUARANTINE PAGE ── -->
+    <div class="page" id="page-quarantine">
+      <div class="page-header">
+        <h2>QUARANTINE VAULT</h2>
+        <p>Files flagged as threats and moved to the quarantine folder</p>
+      </div>
+      <div class="panel">
+        <div class="panel-title">▸ Quarantined Files</div>
+        <div id="qVaultContent"><p style="color:var(--text-dim);font-size:11px">Loading...</p></div>
+        <div style="margin-top:12px">
+          <button class="btn btn-green" onclick="loadQuarantine()">↻ Refresh</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- ── HISTORY PAGE ── -->
+    <div class="page" id="page-history">
+      <div class="page-header">
+        <h2>SCAN HISTORY</h2>
+        <p>Log of all scans performed this session</p>
+      </div>
+      <div class="panel">
+        <div class="panel-title">▸ Previous Scans</div>
+        <div id="historyContent"><p style="color:var(--text-dim);font-size:11px">No scans yet this session.</p></div>
+        <div style="margin-top:12px">
+          <button class="btn btn-green" onclick="loadHistory()">↻ Refresh</button>
+        </div>
+      </div>
+    </div>
+
+  </main>
+</div>
+
+<script>
+// ── STATE ──────────────────────────────────
+let selectedFiles = [];
+let scanResults = [];
+let quarantinedCount = 0;
+let currentTab = 'upload';
+let folderResults = [];
+
+// ── NAVIGATION ─────────────────────────────
+function showPage(name) {
+  document.querySelectorAll('.page').forEach(p => p.classList.remove('active'));
+  document.querySelectorAll('.nav-item').forEach(n => n.classList.remove('active'));
+  document.getElementById('page-' + name).classList.add('active');
+  event.currentTarget.classList.add('active');
+  if (name === 'signatures') loadSignatures();
+  if (name === 'quarantine') loadQuarantine();
+  if (name === 'history') loadHistory();
+}
+
+function switchTab(tab) {
+  currentTab = tab;
+  document.querySelectorAll('.tab').forEach(t => t.classList.remove('active'));
+  event.currentTarget.classList.add('active');
+  document.getElementById('tab-upload').classList.toggle('hidden', tab !== 'upload');
+  document.getElementById('tab-folder').classList.toggle('hidden', tab !== 'folder');
+  document.getElementById('uploadActions').classList.toggle('hidden', tab !== 'upload');
+}
+
+// ── SIGNATURES ─────────────────────────────
+async function loadSignatures() {
+  const res = await fetch('/api/signatures');
+  const db = await res.json();
+  const tbody = document.getElementById('sigBody');
+  tbody.innerHTML = '';
+  Object.entries(db).forEach(([hash, name]) => {
+    const tr = document.createElement('tr');
+    tr.innerHTML = `
+      <td class="hash-cell">${hash}</td>
+      <td class="threat-name">${name}</td>
+      <td><button class="btn btn-red" style="padding:3px 8px;font-size:9px" onclick="deleteSig('${hash}')">✕</button></td>`;
+    tbody.appendChild(tr);
+  });
+}
+
+async function addSig() {
+  const hash = document.getElementById('newHash').value.trim();
+  const name = document.getElementById('newName').value.trim();
+  const res = await fetch('/api/signatures', {
+    method: 'POST',
+    headers: {'Content-Type':'application/json'},
+    body: JSON.stringify({hash, name})
+  });
+  const data = await res.json();
+  if (data.error) { alert(data.error); return; }
+  document.getElementById('newHash').value = '';
+  document.getElementById('newName').value = '';
+  loadSignatures();
+}
+
+async function deleteSig(hash) {
+  await fetch('/api/signatures/' + hash, { method: 'DELETE' });
+  loadSignatures();
+}
+
+// ── FILE UPLOAD ────────────────────────────
+function ev(e, type) {
+  e.preventDefault();
+  const dz = document.getElementById('dropZone');
+  if (type === 'over') dz.classList.add('over');
+  if (type === 'leave') dz.classList.remove('over');
+  if (type === 'drop') {
+    dz.classList.remove('over');
+    addFiles(null, [...e.dataTransfer.files]);
+  }
+}
+function addFiles(event, dropped) {
+  const files = dropped || [...event.target.files];
+  files.forEach(f => {
+    if (!selectedFiles.find(x => x.name === f.name && x.size === f.size))
+      selectedFiles.push(f);
+  });
+  renderFileList();
+  document.getElementById('scanBtn').disabled = selectedFiles.length === 0;
+  document.getElementById('clearBtn').classList.toggle('hidden', selectedFiles.length === 0);
+}
+function renderFileList() {
+  document.getElementById('fileList').innerHTML = selectedFiles.map(f => `
+    <div style="display:flex;align-items:center;gap:8px;padding:5px 8px;border-bottom:1px solid rgba(26,42,26,0.3);font-size:11px">
+      <span style="color:var(--green-dim)">▸</span>
+      <span>${f.name}</span>
+      <span style="color:var(--text-dim);margin-left:auto">${(f.size/1024).toFixed(1)} KB</span>
+    </div>`).join('');
+}
+function clearAll() {
+  selectedFiles = []; scanResults = []; quarantinedCount = 0; folderResults = [];
+  document.getElementById('fileInput').value = '';
+  renderFileList();
+  document.getElementById('scanBtn').disabled = true;
+  document.getElementById('clearBtn').classList.add('hidden');
+  document.getElementById('resultsSection').classList.add('hidden');
+  document.getElementById('terminal').innerHTML = '';
+}
+
+// ── SCAN UPLOADED FILES ────────────────────
+async function scanUploadedFiles() {
+  if (!selectedFiles.length) return;
+  scanResults = []; quarantinedCount = 0;
+  document.getElementById('resultsSection').classList.add('hidden');
+  document.getElementById('scanBtn').disabled = true;
+  showProgress(true);
+
+  clearLog();
+  log(`◉ SCAN STARTED — ${new Date().toLocaleTimeString()}`, 'ok');
+  log(`  Files: ${selectedFiles.length}`, 'info');
+  log('─'.repeat(48), 'dim');
+
+  const formData = new FormData();
+  selectedFiles.forEach(f => formData.append('files', f));
+
+  const res = await fetch('/api/scan/files', { method: 'POST', body: formData });
+  const data = await res.json();
+  scanResults = data.results;
+
+  for (let i = 0; i < scanResults.length; i++) {
+    const r = scanResults[i];
+    setProgress(((i+1)/scanResults.length)*100);
+    await sleep(80);
+    if (r.status === 'THREAT') {
+      log(`  🦠 [${i+1}] ${r.name}`, 'threat');
+      log(`     Hash  : ${r.hash}`, 'threat');
+      log(`     Threat: ${r.threat}`, 'threat');
+    } else {
+      log(`  ✅ [${i+1}] ${r.name}`, 'ok');
+      log(`     Hash  : ${r.hash}`, 'dim');
+    }
+  }
+
+  finalizeScan();
+}
+
+// ── SCAN FOLDER ────────────────────────────
+async function scanFolder() {
+  const folder = document.getElementById('folderPath').value.trim();
+  if (!folder) { alert('Enter a folder path first.'); return; }
+
+  clearLog();
+  showProgress(true);
+  log(`◉ SCANNING FOLDER: ${folder}`, 'ok');
+  log(`  ${new Date().toLocaleTimeString()}`, 'info');
+  log('─'.repeat(48), 'dim');
+
+  const res = await fetch('/api/scan/folder', {
+    method: 'POST',
+    headers: {'Content-Type':'application/json'},
+    body: JSON.stringify({folder})
+  });
+  const data = await res.json();
+
+  if (data.error) {
+    log(`  ❌ ERROR: ${data.error}`, 'threat');
+    showProgress(false);
+    return;
+  }
+
+  scanResults = data.results;
+  for (let i = 0; i < scanResults.length; i++) {
+    const r = scanResults[i];
+    setProgress(((i+1)/scanResults.length)*100);
+    await sleep(60);
+    if (r.status === 'THREAT') {
+      log(`  🦠 [${i+1}] ${r.name}`, 'threat');
+      log(`     Hash  : ${r.hash}`, 'threat');
+      log(`     Threat: ${r.threat}`, 'threat');
+    } else {
+      log(`  ✅ [${i+1}] ${r.name}`, 'ok');
+      log(`     Hash  : ${r.hash}`, 'dim');
+    }
+  }
+  finalizeScan();
+}
+
+function finalizeScan() {
+  const threats = scanResults.filter(r => r.status === 'THREAT');
+  if (threats.length === 0) log('◉ SCAN COMPLETE — System clean.', 'ok');
+  else log(`◉ SCAN COMPLETE — ${threats.length} THREAT(S) DETECTED!`, 'threat');
+
+  showProgress(false);
+  document.getElementById('scanBtn').disabled = false;
+  renderResults();
+}
+
+// ── RESULTS ────────────────────────────────
+function renderResults() {
+  const threats = scanResults.filter(r => r.status === 'THREAT');
+  const clean   = scanResults.filter(r => r.status === 'CLEAN');
+
+  document.getElementById('sTotal').textContent    = scanResults.length;
+  document.getElementById('sClean').textContent    = clean.length;
+  document.getElementById('sThreats').textContent  = threats.length;
+  document.getElementById('sQuarantined').textContent = quarantinedCount;
+
+  const banner = document.getElementById('alertBanner');
+  if (threats.length === 0) {
+    banner.className = 'alert alert-ok';
+    banner.textContent = '✅ No threats detected. All files are clean.';
+  } else {
+    banner.className = 'alert alert-bad';
+    banner.textContent = `⚠️ ${threats.length} threat(s) found! Quarantine recommended.`;
+  }
+
+  document.getElementById('resultsBody').innerHTML = scanResults.map(r => `
+    <tr>
+      <td>${r.name}</td>
+      <td class="hash-cell">${r.hash.substring(0,18)}...</td>
+      <td><span class="badge ${r.status==='THREAT'?'b-threat':'b-clean'}">${r.status}</span></td>
+      <td style="color:${r.threat?'var(--red)':'var(--text-dim)'}">${r.threat || '—'}</td>
+    </tr>`).join('');
+
+  if (threats.length > 0) {
+    document.getElementById('threatList').innerHTML = threats.map(r => `
+      <li>
+        <div>
+          <div class="q-name">🦠 ${r.name}</div>
+          <div class="q-sub">${r.threat}</div>
+        </div>
+        ${r.file && r.file !== r.name ?
+          `<button class="btn btn-yellow" style="font-size:8px;padding:4px 8px" onclick="quarantineOne('${r.file.replace(/'/g,"\\'")}')">🔒 Quarantine</button>`
+          : '<span style="color:var(--text-dim);font-size:9px">Uploaded file</span>'}
+      </li>`).join('');
+    document.getElementById('qPanel').classList.remove('hidden');
+  } else {
+    document.getElementById('qPanel').classList.add('hidden');
+  }
+
+  document.getElementById('resultsSection').classList.remove('hidden');
+}
+
+async function quarantineOne(filepath) {
+  const res = await fetch('/api/quarantine', {
+    method: 'POST',
+    headers: {'Content-Type':'application/json'},
+    body: JSON.stringify({filepath})
+  });
+  const data = await res.json();
+  if (data.success) {
+    quarantinedCount++;
+    document.getElementById('sQuarantined').textContent = quarantinedCount;
+    log(`  🔒 QUARANTINED: ${filepath}`, 'warn');
+    alert('File quarantined successfully!');
+  } else {
+    alert('Error: ' + data.error);
+  }
+}
+
+async function quarantineAll() {
+  const threats = scanResults.filter(r => r.status === 'THREAT' && r.file && r.file !== r.name);
+  for (const r of threats) {
+    const res = await fetch('/api/quarantine', {
+      method: 'POST',
+      headers: {'Content-Type':'application/json'},
+      body: JSON.stringify({filepath: r.file})
+    });
+    const data = await res.json();
+    if (data.success) {
+      quarantinedCount++;
+      log(`  🔒 QUARANTINED: ${r.name}`, 'warn');
+    }
+  }
+  document.getElementById('sQuarantined').textContent = quarantinedCount;
+  if (threats.length) alert(`${threats.length} file(s) quarantined.`);
+  else alert('Uploaded files cannot be quarantined (no real path). Use Folder Scan for quarantine.');
+}
+
+// ── QUARANTINE VAULT ───────────────────────
+async function loadQuarantine() {
+  const res = await fetch('/api/quarantine/list');
+  const data = await res.json();
+  const el = document.getElementById('qVaultContent');
+  if (data.files.length === 0) {
+    el.innerHTML = '<p style="color:var(--text-dim);font-size:11px">No files in quarantine.</p>';
+  } else {
+    el.innerHTML = `<ul class="q-list">${data.files.map(f => `
+      <li>
+        <span class="q-name">🔒 ${f}</span>
+        <span class="q-sub">Quarantined</span>
+      </li>`).join('')}</ul>`;
+  }
+}
+
+// ── HISTORY ────────────────────────────────
+async function loadHistory() {
+  const res = await fetch('/api/history');
+  const history = await res.json();
+  const el = document.getElementById('historyContent');
+  if (!history.length) {
+    el.innerHTML = '<p style="color:var(--text-dim);font-size:11px">No scans yet.</p>';
+    return;
+  }
+  el.innerHTML = history.slice().reverse().map((s,i) => `
+    <div class="history-item">
+      <div class="h-meta">
+        <span style="color:var(--green)">${s.time}</span>
+        <span class="${s.threats>0?'h-threats-count':''}">
+          ${s.threats > 0 ? `🦠 ${s.threats} threat(s)` : '✅ Clean'}
+        </span>
+      </div>
+      <div class="h-path">📁 ${s.folder || 'Uploaded files'} — ${s.total} file(s) scanned</div>
+    </div>`).join('');
+}
+
+// ── EXPORT ─────────────────────────────────
+async function exportReport() {
+  const res = await fetch('/api/report');
+  const data = await res.json();
+  const blob = new Blob([JSON.stringify(data, null, 2)], {type:'application/json'});
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(blob);
+  a.download = `scan_report_${Date.now()}.json`;
+  a.click();
+}
+
+// ── UTILS ──────────────────────────────────
+function log(msg, type='info') {
+  const t = document.getElementById('terminal');
+  const d = document.createElement('div');
+  d.className = 'log-' + type; d.textContent = msg;
+  t.appendChild(d); t.scrollTop = t.scrollHeight;
+}
+function clearLog() { document.getElementById('terminal').innerHTML = ''; }
+function showProgress(show) { document.getElementById('progressWrap').classList.toggle('hidden', !show); }
+function setProgress(pct) { document.getElementById('progressBar').style.width = pct + '%'; }
+function sleep(ms) { return new Promise(r => setTimeout(r, ms)); }
+
+// ── INIT ───────────────────────────────────
+loadSignatures();
+</script>
+</body>
+</html>
